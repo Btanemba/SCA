@@ -3,6 +3,9 @@
     $account = $person?->user;
     $email = $account?->email;
     $verified = $account?->email_verified_at;
+    $twoFactor = app(\App\Services\TwoFactorAuthentication::class);
+    $twoFactorRequired = $account && $twoFactor->isRequired($account);
+    $twoFactorEnabled = $twoFactorRequired && $twoFactor->isEnabled($account);
 
     $status = match (true) {
         (bool) $verified => ['icon' => 'la-check-circle', 'class' => 'rif-status--ok', 'title' => 'Account active', 'detail' => 'Email verified '.$verified->diffForHumans().'. This person can sign in.'],
@@ -27,7 +30,10 @@
         .rif-email { background: #f6f8f9; border: 1px solid #e3e7ea; border-radius: 8px; display: inline-block; font-weight: 600; padding: 3px 10px; }
         .rif-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 14px; }
         .rif-actions .btn { font-weight: 600; padding: 10px 20px; }
+        .rif-two-factor { align-items: center; border-top: 1px solid #eef1f3; display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; padding-top: 16px; }
+        .rif-two-factor .btn { font-weight: 600; padding: 9px 16px; }
         #registration-invite-status { font-size: .9rem; }
+        #two-factor-reset-status { font-size: .9rem; }
     </style>
 
     <div class="rif-card">
@@ -67,6 +73,24 @@
                     @endif
                 </div>
             </div>
+
+            @if ($twoFactorRequired)
+                <div class="rif-two-factor">
+                    @if ($twoFactorEnabled)
+                        <span class="text-muted">Authenticator enabled for this account.</span>
+                        <button type="button"
+                                class="btn btn-outline-danger"
+                                id="reset-two-factor"
+                                data-url="{{ $field['reset_two_factor_url'] }}">
+                            <i class="la la-shield-alt"></i>
+                            Reset 2FA
+                        </button>
+                        <span class="text-muted" id="two-factor-reset-status" aria-live="polite"></span>
+                    @else
+                        <span class="text-muted">This account must set up an authenticator at sign-in.</span>
+                    @endif
+                </div>
+            @endif
         </div>
     </div>
 @include('crud::fields.inc.wrapper_end')
@@ -106,6 +130,40 @@
             status.textContent = 'Could not send the invitation. Please try again.';
             status.className = 'fw-semibold text-danger';
         } finally {
+            button.disabled = false;
+        }
+    });
+
+    document.addEventListener('click', async (event) => {
+        const button = event.target.closest('#reset-two-factor');
+        if (!button || !window.confirm('Reset this person’s authenticator? They will need to scan a new code at their next sign-in.')) {
+            return;
+        }
+
+        const status = document.getElementById('two-factor-reset-status');
+        button.disabled = true;
+        status.className = 'text-muted';
+        status.textContent = 'Resetting…';
+
+        try {
+            const response = await fetch(button.dataset.url, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json',
+                },
+            });
+
+            const payload = await response.json().catch(() => ({}));
+            status.textContent = payload.message ?? 'Something went wrong.';
+            status.className = 'fw-semibold ' + (response.ok ? 'text-success' : 'text-danger');
+            if (!response.ok) {
+                button.disabled = false;
+            }
+        } catch (error) {
+            status.textContent = 'Could not reset two-factor authentication. Please try again.';
+            status.className = 'fw-semibold text-danger';
             button.disabled = false;
         }
     });

@@ -67,7 +67,7 @@ class StudentFeeTest extends TestCase
         $this->login($this->accountant)
             ->post(route('student-fees.charges'), array_replace([
                 'student_id' => $this->student->id,
-                'academy_fee_id' => $this->fee->id,
+                'academy_fee_ids' => [$this->fee->id],
                 'billing_month' => '2026-11',
             ], $overrides))
             ->assertRedirect();
@@ -108,7 +108,7 @@ class StudentFeeTest extends TestCase
             'fee_name' => 'Feeding', 'age_or_level' => 'All levels', 'amount' => 10000,
             'schedule' => 'Monthly', 'is_published' => true, 'sort_order' => 2,
         ]);
-        $this->createCharge(['academy_fee_id' => $meals->id, 'billing_month' => '2026-12']);
+        $this->createCharge(['academy_fee_ids' => [$meals->id], 'billing_month' => '2026-12']);
         $this->createCharge(['billing_month' => '2026-11']);
         $otherStudent = Person::create([
             'sac_role_id' => $this->student->sac_role_id,
@@ -257,7 +257,7 @@ class StudentFeeTest extends TestCase
             ->assertOk()->assertSee('Late pickup');
         $this->post(route('student-fees.charges'), [
             'student_id' => $this->student->id,
-            'academy_fee_id' => $fee->id,
+            'academy_fee_ids' => [$fee->id],
             'billing_month' => '2026-11',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('student_fee_charges', [
@@ -267,7 +267,7 @@ class StudentFeeTest extends TestCase
         ]);
         $this->post(route('student-fees.charges'), [
             'student_id' => $this->student->id,
-            'academy_fee_id' => $fee->id,
+            'academy_fee_ids' => [$fee->id],
             'billing_month' => '2026-11',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('student_fee_charges', 2);
@@ -276,7 +276,7 @@ class StudentFeeTest extends TestCase
 
         $this->post(route('student-fees.charges.all'), [
             'billing_month' => '2026-11',
-            'fees' => [$this->student->id => $fee->id],
+            'fees' => [$this->student->id => [$fee->id]],
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('student_fee_charges', 3);
 
@@ -300,24 +300,24 @@ class StudentFeeTest extends TestCase
         $this->login($this->accountant);
         foreach ([$registration, $card] as $fee) {
             $this->post(route('student-fees.charges'), [
-                'student_id' => $this->student->id, 'academy_fee_id' => $fee->id, 'billing_month' => '2026-11',
+                'student_id' => $this->student->id, 'academy_fee_ids' => [$fee->id], 'billing_month' => '2026-11',
             ])->assertSessionHasNoErrors();
             $this->post(route('student-fees.charges'), [
-                'student_id' => $this->student->id, 'academy_fee_id' => $fee->id, 'billing_month' => '2026-12',
-            ])->assertSessionHasErrors('academy_fee_id');
+                'student_id' => $this->student->id, 'academy_fee_ids' => [$fee->id], 'billing_month' => '2026-12',
+            ])->assertSessionHasErrors('academy_fee_ids');
         }
 
         $this->get(route('student-fees.index', ['month' => '2026-12']))
-            ->assertOk()->assertDontSee('<option value="'.$registration->id.'">', false)
-            ->assertDontSee('<option value="'.$card->id.'">', false);
+            ->assertOk()->assertDontSee('name="academy_fee_ids[]" value="'.$registration->id.'"', false)
+            ->assertDontSee('name="academy_fee_ids[]" value="'.$card->id.'"', false);
         $this->post(route('student-fees.charges.all'), [
-            'billing_month' => '2026-12', 'fees' => [$this->student->id => $card->id],
+            'billing_month' => '2026-12', 'fees' => [$this->student->id => [$card->id]],
         ])->assertSessionHas('success', 'No charges added. The selected fees are already recorded for the applicable period.');
         $this->post(route('student-fees.charges'), [
-            'student_id' => $this->student->id, 'academy_fee_id' => $registration->id, 'billing_month' => '2027-01',
-        ])->assertSessionHasErrors('academy_fee_id');
+            'student_id' => $this->student->id, 'academy_fee_ids' => [$registration->id], 'billing_month' => '2027-01',
+        ])->assertSessionHasErrors('academy_fee_ids');
         $this->post(route('student-fees.charges'), [
-            'student_id' => $this->student->id, 'academy_fee_id' => $card->id, 'billing_month' => '2027-01',
+            'student_id' => $this->student->id, 'academy_fee_ids' => [$card->id], 'billing_month' => '2027-01',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('student_fee_charges', 3);
     }
@@ -328,9 +328,9 @@ class StudentFeeTest extends TestCase
 
         $this->post(route('student-fees.charges'), [
             'student_id' => $this->student->id,
-            'academy_fee_id' => $this->fee->id,
+            'academy_fee_ids' => [$this->fee->id],
             'billing_month' => '2026-11',
-        ])->assertSessionHasErrors('academy_fee_id');
+        ])->assertSessionHasErrors('academy_fee_ids');
 
         $this->assertDatabaseCount('student_fee_charges', 1);
         $this->assertDatabaseCount('fee_payments', 0);
@@ -590,14 +590,15 @@ class StudentFeeTest extends TestCase
 
         $this->get(route('student-fees.index', ['month' => '2026-11']))
             ->assertOk()
-            ->assertDontSee('<option value="'.$alternateTuition->id.'">', false)
-            ->assertSee('<option value="'.$meals->id.'">Monthly Meals', false);
+            ->assertDontSee('name="academy_fee_ids[]" value="'.$alternateTuition->id.'"', false)
+            ->assertSee('name="academy_fee_ids[]" value="'.$meals->id.'"', false)
+            ->assertSee('Monthly Meals - All levels - Monthly', false);
 
         $this->login($this->accountant)->post(route('student-fees.charges'), [
             'student_id' => $this->student->id,
-            'academy_fee_id' => $alternateTuition->id,
+            'academy_fee_ids' => [$alternateTuition->id],
             'billing_month' => '2026-11',
-        ])->assertSessionHasErrors('academy_fee_id');
+        ])->assertSessionHasErrors('academy_fee_ids');
 
         $this->assertDatabaseCount('student_fee_charges', 1);
     }
@@ -724,13 +725,13 @@ class StudentFeeTest extends TestCase
         $this->login($this->accountant)->post(route('student-fees.charges.all'), [
             'billing_month' => '2026-11',
             'fees' => [
-                $this->student->id => $this->fee->id,
-                $secondStudent->id => $secondFee->id,
+                $this->student->id => [$this->fee->id],
+                $secondStudent->id => [$secondFee->id, $this->fee->id],
             ],
         ])->assertRedirect(route('student-fees.index', ['month' => '2026-11']))
-            ->assertSessionHas('success', 'Added the selected fee for 2 students for November 2026.');
+            ->assertSessionHas('success', 'Added 3 fee charges for 2 students for November 2026.');
 
-        $this->assertDatabaseCount('student_fee_charges', 2);
+        $this->assertDatabaseCount('student_fee_charges', 3);
         $this->assertDatabaseHas('student_fee_charges', [
             'student_id' => $this->student->id,
             'academy_fee_id' => $this->fee->id,
@@ -741,16 +742,21 @@ class StudentFeeTest extends TestCase
             'academy_fee_id' => $secondFee->id,
             'billing_month' => '2026-11-01',
         ]);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'student_id' => $secondStudent->id,
+            'academy_fee_id' => $this->fee->id,
+            'billing_month' => '2026-11-01',
+        ]);
         $this->assertDatabaseMissing('student_fee_charges', ['student_id' => $thirdStudent->id]);
 
         $this->post(route('student-fees.charges.all'), [
             'billing_month' => '2026-11',
             'fees' => [
-                $this->student->id => $this->fee->id,
-                $secondStudent->id => $secondFee->id,
+                $this->student->id => [$this->fee->id],
+                $secondStudent->id => [$secondFee->id],
             ],
         ])->assertSessionHas('success', 'No charges added. The selected fees are already recorded for the applicable period.');
-        $this->assertDatabaseCount('student_fee_charges', 2);
+        $this->assertDatabaseCount('student_fee_charges', 3);
     }
 
     public function test_child_fee_ledger_is_limited_to_finance_roles(): void
@@ -778,16 +784,64 @@ class StudentFeeTest extends TestCase
 
         $this->login($this->accountant)->post(route('student-fees.charges'), [
             'student_id' => $this->accountant->person->id,
-            'academy_fee_id' => $this->fee->id,
+            'academy_fee_ids' => [$this->fee->id],
             'billing_month' => '2026-11',
         ])->assertSessionHasErrors('student_id');
 
         $this->post(route('student-fees.charges'), [
             'student_id' => $this->student->id,
-            'academy_fee_id' => $unpricedFee->id,
+            'academy_fee_ids' => [$unpricedFee->id],
             'billing_month' => '2026-11',
-        ])->assertSessionHasErrors('academy_fee_id');
+        ])->assertSessionHasErrors('academy_fee_ids');
 
         $this->assertDatabaseCount('student_fee_charges', 0);
+    }
+
+    public function test_accountant_can_add_multiple_fees_to_a_student_at_once(): void
+    {
+        $meals = AcademyFee::create([
+            'fee_name' => 'Monthly Meals',
+            'age_or_level' => 'All levels',
+            'amount' => 18000,
+            'schedule' => 'Monthly',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $registration = AcademyFee::create([
+            'fee_name' => 'Registration',
+            'age_or_level' => 'All',
+            'amount' => 10000,
+            'schedule' => 'One Time',
+            'is_published' => true,
+            'sort_order' => 3,
+        ]);
+
+        $this->login($this->accountant)->post(route('student-fees.charges'), [
+            'student_id' => $this->student->id,
+            'academy_fee_ids' => [$this->fee->id, $meals->id],
+            'billing_month' => '2026-11',
+        ])->assertRedirect(route('student-fees.index', ['month' => '2026-11']))
+            ->assertSessionHas('success', '2 fee charges recorded.');
+
+        $this->assertDatabaseCount('student_fee_charges', 2);
+        foreach ([$this->fee->id, $meals->id] as $feeId) {
+            $this->assertDatabaseHas('student_fee_charges', [
+                'student_id' => $this->student->id,
+                'academy_fee_id' => $feeId,
+                'billing_month' => '2026-11-01',
+            ]);
+        }
+
+        $this->post(route('student-fees.charges'), [
+            'student_id' => $this->student->id,
+            'academy_fee_ids' => [$meals->id, $registration->id],
+            'billing_month' => '2026-11',
+        ])->assertSessionHas('success', 'Fee charge recorded. 1 fee was already recorded and skipped.');
+
+        $this->assertDatabaseCount('student_fee_charges', 3);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'student_id' => $this->student->id,
+            'academy_fee_id' => $registration->id,
+        ]);
     }
 }

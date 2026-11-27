@@ -78,17 +78,24 @@
                                 <a class="btn btn-sm btn-outline-secondary mb-2" href="{{ route('student-fees.invoice', ['student' => $student->id, 'month' => $month]) }}" title="Download invoice" aria-label="Download invoice for {{ $student->full_name }}"><i class="la la-download" aria-hidden="true"></i> Download invoice</a>
                             @endif
                             @if ($student->availableMonthFees->isNotEmpty())
-                                <form action="{{ route('student-fees.charges') }}" method="post" class="d-flex gap-2">
+                                <form action="{{ route('student-fees.charges') }}" method="post" data-fee-form>
                                     @csrf
                                     <input type="hidden" name="student_id" value="{{ $student->id }}">
                                     <input type="hidden" name="billing_month" value="{{ $month }}">
-                                    <select class="form-select form-select-sm" name="academy_fee_id" data-bulk-student-id="{{ $student->id }}" aria-label="Fee for {{ $student->full_name }}" required>
-                                        <option value="">Choose fee</option>
-                                        @foreach ($student->availableMonthFees as $fee)
-                                            <option value="{{ $fee->id }}">{{ $fee->fee_name }} - {{ $fee->age_or_level }} - {{ $fee->schedule }} (NGN {{ number_format($fee->amount) }})</option>
-                                        @endforeach
-                                    </select>
-                                    <button class="btn btn-sm btn-outline-primary text-nowrap">Add fee</button>
+                                    <div class="d-flex gap-2 align-items-start">
+                                        <details class="border rounded px-2 py-1 flex-grow-1" style="min-width: 230px">
+                                            <summary class="small" data-fee-summary>Choose fees</summary>
+                                            <div class="mt-2" style="max-height: 180px; overflow-y: auto" data-bulk-student-id="{{ $student->id }}" role="group" aria-label="Fees for {{ $student->full_name }}">
+                                                @foreach ($student->availableMonthFees as $fee)
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox" name="academy_fee_ids[]" value="{{ $fee->id }}" id="fee-{{ $student->id }}-{{ $fee->id }}">
+                                                        <label class="form-check-label small" for="fee-{{ $student->id }}-{{ $fee->id }}">{{ $fee->fee_name }} - {{ $fee->age_or_level }} - {{ $fee->schedule }} (NGN {{ number_format($fee->amount) }})</label>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </details>
+                                        <button class="btn btn-sm btn-outline-primary text-nowrap">Add fees</button>
+                                    </div>
                                 </form>
                             @endif
                         </td>
@@ -153,28 +160,56 @@
 @push('after_scripts')
     <script>
         (() => {
+            const checkedFees = container => Array.from(container.querySelectorAll('input[name="academy_fee_ids[]"]:checked'));
+
+            document.querySelectorAll('[data-bulk-student-id]').forEach(container => {
+                const summary = container.closest('details')?.querySelector('[data-fee-summary]');
+                if (!summary) return;
+                const update = () => {
+                    const count = checkedFees(container).length;
+                    summary.textContent = count > 0 ? `${count} fee${count === 1 ? '' : 's'} selected` : 'Choose fees';
+                };
+                container.addEventListener('change', update);
+                update();
+            });
+
+            document.querySelectorAll('form[data-fee-form]').forEach(feeForm => {
+                feeForm.addEventListener('submit', event => {
+                    if (checkedFees(feeForm).length === 0) {
+                        event.preventDefault();
+                        swal({ title: 'No fees selected', text: 'Tick at least one fee to add.', icon: 'warning' });
+                    }
+                });
+            });
+
             const form = document.getElementById('bulk-student-fees-form');
             if (!form) return;
 
             form.addEventListener('submit', event => {
                 form.querySelectorAll('[data-bulk-selection]').forEach(input => input.remove());
                 const selections = Array.from(document.querySelectorAll('[data-bulk-student-id]'))
-                    .filter(select => select.value !== '');
+                    .map(container => ({
+                        studentId: container.dataset.bulkStudentId,
+                        feeIds: checkedFees(container).map(box => box.value),
+                    }))
+                    .filter(entry => entry.feeIds.length > 0);
 
                 if (selections.length === 0) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    swal({ title: 'No fees selected', text: 'Choose a monthly fee for at least one student first.', icon: 'warning' });
+                    swal({ title: 'No fees selected', text: 'Tick at least one fee for at least one student first.', icon: 'warning' });
                     return;
                 }
 
-                selections.forEach(select => {
-                    const input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = `fees[${select.dataset.bulkStudentId}]`;
-                    input.value = select.value;
-                    input.dataset.bulkSelection = '';
-                    form.appendChild(input);
+                selections.forEach(entry => {
+                    entry.feeIds.forEach(feeId => {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = `fees[${entry.studentId}][]`;
+                        input.value = feeId;
+                        input.dataset.bulkSelection = '';
+                        form.appendChild(input);
+                    });
                 });
             });
         })();

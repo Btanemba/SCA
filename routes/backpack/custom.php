@@ -1,8 +1,23 @@
 <?php
 
 use App\Http\Controllers\SecurityAttendanceController;
+use App\Http\Controllers\Admin\BackpackLoginController;
+use App\Http\Controllers\Admin\TwoFactorChallengeController;
 use App\Http\Middleware\EnsureEventAccess;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix(config('backpack.base.route_prefix', 'admin'))
+    ->middleware(config('backpack.base.web_middleware', 'web'))
+    ->group(function () {
+        Route::post('login', [BackpackLoginController::class, 'login'])->middleware('throttle:10,1');
+        Route::get('two-factor/setup', [TwoFactorChallengeController::class, 'setup'])->name('backpack.two-factor.setup');
+        Route::post('two-factor/setup', [TwoFactorChallengeController::class, 'enroll'])->middleware('throttle:6,1')->name('backpack.two-factor.enroll');
+        Route::get('two-factor/challenge', [TwoFactorChallengeController::class, 'challenge'])->name('backpack.two-factor.challenge');
+        Route::post('two-factor/challenge', [TwoFactorChallengeController::class, 'verify'])->middleware('throttle:6,1')->name('backpack.two-factor.verify');
+        Route::get('two-factor/recovery-codes', [TwoFactorChallengeController::class, 'recoveryCodes'])->name('backpack.two-factor.recovery');
+        Route::post('two-factor/recovery-codes/complete', [TwoFactorChallengeController::class, 'finishRecoveryCodes'])->name('backpack.two-factor.recovery.complete');
+        Route::post('two-factor/cancel', [TwoFactorChallengeController::class, 'cancel'])->name('backpack.two-factor.cancel');
+    });
 
 // --------------------------
 // Custom Backpack Routes
@@ -107,6 +122,9 @@ Route::group([
         Route::post('person/{id}/send-registration-invite', 'PersonCrudController@sendRegistrationInvite')
             ->middleware('throttle:6,1')
             ->name('person.registration.invite');
+        Route::post('person/{id}/reset-two-factor', 'PersonCrudController@resetTwoFactor')
+            ->middleware('throttle:6,1')
+            ->name('person.two-factor.reset');
         Route::crud('person', 'PersonCrudController');
         Route::middleware(\App\Http\Middleware\EnsureFounder::class)->group(function () {
             Route::crud('management-member', 'ManagementMemberCrudController');

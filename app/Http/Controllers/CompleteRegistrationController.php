@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\TwoFactorAuthentication;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,8 @@ use Illuminate\Validation\Rules\Password as PasswordRule;
 
 class CompleteRegistrationController extends Controller
 {
+    public function __construct(private TwoFactorAuthentication $twoFactor) {}
+
     public function show(Request $request, string $token)
     {
         return view('auth.complete-registration', [
@@ -28,9 +31,10 @@ class CompleteRegistrationController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
 
+        $requiresTwoFactor = false;
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
-            function (User $user, string $password) {
+            function (User $user, string $password) use ($request, &$requiresTwoFactor) {
                 // Opening the emailed link is itself proof the address belongs to them.
                 $user->forceFill([
                     'password' => $password,
@@ -40,7 +44,22 @@ class CompleteRegistrationController extends Controller
 
                 event(new PasswordReset($user));
 
-                Auth::login($user);
+                if ($this->twoFactor->isRequired($user)) {
+                    $requiresTwoFactor = true;
+                    backpack_auth()->logout();
+                    Auth::logout();
+                    $request->session()->forget([
+                        TwoFactorAuthentication::VERIFIED_USER_ID,
+                        TwoFactorAuthentication::VERIFIED_FACTOR_KEY,
+                    ]);
+                    $request->session()->put([
+                        TwoFactorAuthentication::PENDING_USER_ID => $user->getAuthIdentifier(),
+                        TwoFactorAuthentication::PENDING_AT => now()->timestamp,
+                        TwoFactorAuthentication::REMEMBER => false,
+                    ]);
+                } else {
+                    Auth::login($user);
+                }
             }
         );
 
@@ -51,6 +70,16 @@ class CompleteRegistrationController extends Controller
         }
 
         $request->session()->regenerate();
+
+        if ($requiresTwoFactor) {
+            $user = User::where('email', $request->input('email'))->firstOrFail();
+
+            return redirect()->route(
+                $this->twoFactor->isEnabled($user)
+                    ? 'backpack.two-factor.challenge'
+                    : 'backpack.two-factor.setup'
+            );
+        }
 
         return redirect(backpack_url('dashboard'))
             ->with('success', 'Your registration is complete.');

@@ -199,7 +199,8 @@ class StudentFeeController extends Controller
         $this->authorizeRole();
         $data = $request->validate([
             'student_id' => 'required|integer|exists:persons,id',
-            'academy_fee_id' => 'required|integer|exists:academy_fees,id',
+            'academy_fee_ids' => 'required|array|min:1',
+            'academy_fee_ids.*' => 'required|integer|distinct',
             'billing_month' => 'required|date_format:Y-m',
         ]);
 
@@ -211,30 +212,48 @@ class StudentFeeController extends Controller
             throw ValidationException::withMessages(['student_id' => 'Choose a student.']);
         }
 
-        $fee = $this->availableFees()->find($data['academy_fee_id']);
-        if (! $fee) {
-            throw ValidationException::withMessages(['academy_fee_id' => 'Choose a fee with an amount.']);
+        $feeIds = array_map('intval', $data['academy_fee_ids']);
+        $fees = $this->availableFees()->whereIn('id', $feeIds)->get();
+        if ($fees->count() !== count($feeIds)) {
+            throw ValidationException::withMessages(['academy_fee_ids' => 'Choose fees with an amount.']);
         }
 
         $billingMonth = $data['billing_month'].'-01';
-        DB::transaction(function () use ($student, $fee, $billingMonth) {
+        $createdCount = DB::transaction(function () use ($student, $fees, $billingMonth) {
             Person::query()->lockForUpdate()->findOrFail($student->id);
             $charges = StudentFeeCharge::query()->where('student_id', $student->id)->get(['fee_name', 'billing_month']);
-            if ($this->feeAlreadyCharged($fee, $billingMonth, $charges)) {
-                throw ValidationException::withMessages(['academy_fee_id' => 'This fee has already been recorded for the applicable period.']);
+
+            $created = 0;
+            foreach ($fees as $fee) {
+                if ($this->feeAlreadyCharged($fee, $billingMonth, $charges)) {
+                    continue;
+                }
+
+                $charges->push(StudentFeeCharge::create([
+                    'student_id' => $student->id,
+                    'academy_fee_id' => $fee->id,
+                    'billing_month' => $billingMonth,
+                    'fee_name' => $fee->fee_name,
+                    'amount_due_kobo' => (int) $fee->amount * 100,
+                    'created_by' => backpack_user()->id,
+                ]));
+                $created++;
             }
 
-            StudentFeeCharge::create([
-                'student_id' => $student->id,
-                'academy_fee_id' => $fee->id,
-                'billing_month' => $billingMonth,
-                'fee_name' => $fee->fee_name,
-                'amount_due_kobo' => (int) $fee->amount * 100,
-                'created_by' => backpack_user()->id,
-            ]);
+            return $created;
         });
 
-        return redirect()->route('student-fees.index', ['month' => $data['billing_month']])->with('success', 'Fee charge recorded.');
+        if ($createdCount === 0) {
+            throw ValidationException::withMessages(['academy_fee_ids' => 'The selected fees have already been recorded for the applicable period.']);
+        }
+
+        $skippedCount = $fees->count() - $createdCount;
+        $message = $createdCount === 1 ? 'Fee charge recorded.' : $createdCount.' fee charges recorded.';
+        if ($skippedCount > 0) {
+            $message .= ' '.$skippedCount.' fee'.($skippedCount === 1 ? ' was' : 's were').' already recorded and skipped.';
+        }
+
+        return redirect()->route('student-fees.index', ['month' => $data['billing_month']])->with('success', $message);
     }
 
     public function createChargesForAll(Request $request)
@@ -243,15 +262,16 @@ class StudentFeeController extends Controller
         $data = $request->validate([
             'billing_month' => 'required|date_format:Y-m',
             'fees' => 'required|array|min:1',
-            'fees.*' => 'required|integer',
+            'fees.*' => 'required|array|min:1',
+            'fees.*.*' => 'required|integer',
         ]);
 
         $selections = [];
-        foreach ($data['fees'] as $studentId => $feeId) {
+        foreach ($data['fees'] as $studentId => $studentFeeIds) {
             if (! ctype_digit((string) $studentId) || (int) $studentId < 1) {
                 throw ValidationException::withMessages(['fees' => 'Choose a fee from a student row.']);
             }
-            $selections[(int) $studentId] = (int) $feeId;
+            $selections[(int) $studentId] = array_values(array_unique(array_map('intval', $studentFeeIds)));
         }
 
         $studentIds = array_keys($selections);
@@ -265,7 +285,7 @@ class StudentFeeController extends Controller
             throw ValidationException::withMessages(['fees' => 'One or more selected records are not students.']);
         }
 
-        $feeIds = array_values(array_unique(array_values($selections)));
+        $feeIds = array_values(array_unique(array_merge(...array_values($selections))));
         $fees = $this->availableFees()->whereIn('id', $feeIds)->get()->keyBy('id');
         if ($fees->count() !== count($feeIds)) {
             throw ValidationException::withMessages(['fees' => 'One or more selected fees are not configured with an amount.']);
@@ -282,23 +302,31 @@ class StudentFeeController extends Controller
             $timestamp = now();
             $rows = [];
             $createdStudentIds = [];
-            foreach ($selections as $studentId => $feeId) {
-                $fee = $fees->get($feeId);
-                if ($this->feeAlreadyCharged($fee, $billingMonth, $existingCharges->get($studentId, collect()))) {
-                    continue;
-                }
+            foreach ($selections as $studentId => $studentFeeIds) {
+                $studentCharges = $existingCharges->get($studentId, collect());
+                foreach ($studentFeeIds as $feeId) {
+                    $fee = $fees->get($feeId);
+                    if ($this->feeAlreadyCharged($fee, $billingMonth, $studentCharges)) {
+                        continue;
+                    }
 
-                $rows[] = [
-                    'student_id' => $studentId,
-                    'academy_fee_id' => $feeId,
-                    'billing_month' => $billingMonth,
-                    'fee_name' => $fee->fee_name,
-                    'amount_due_kobo' => (int) $fee->amount * 100,
-                    'created_by' => backpack_user()->id,
-                    'created_at' => $timestamp,
-                    'updated_at' => $timestamp,
-                ];
-                $createdStudentIds[$studentId] = true;
+                    $rows[] = [
+                        'student_id' => $studentId,
+                        'academy_fee_id' => $feeId,
+                        'billing_month' => $billingMonth,
+                        'fee_name' => $fee->fee_name,
+                        'amount_due_kobo' => (int) $fee->amount * 100,
+                        'created_by' => backpack_user()->id,
+                        'created_at' => $timestamp,
+                        'updated_at' => $timestamp,
+                    ];
+                    // Track the pending charge so duplicate selections within this batch are skipped too.
+                    $studentCharges->push(new StudentFeeCharge([
+                        'fee_name' => $fee->fee_name,
+                        'billing_month' => $billingMonth,
+                    ]));
+                    $createdStudentIds[$studentId] = true;
+                }
             }
 
             $created = 0;
@@ -311,7 +339,7 @@ class StudentFeeController extends Controller
         });
 
         $message = $createdCount > 0
-            ? 'Added the selected fee for '.$createdStudentCount.' student'.($createdStudentCount === 1 ? '' : 's').' for '.date('F Y', strtotime($billingMonth)).'.'
+            ? 'Added '.$createdCount.' fee charge'.($createdCount === 1 ? '' : 's').' for '.$createdStudentCount.' student'.($createdStudentCount === 1 ? '' : 's').' for '.date('F Y', strtotime($billingMonth)).'.'
             : 'No charges added. The selected fees are already recorded for the applicable period.';
 
         return redirect()->route('student-fees.index', ['month' => $data['billing_month']])->with('success', $message);

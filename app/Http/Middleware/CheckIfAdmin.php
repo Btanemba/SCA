@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Person;
+use App\Services\TwoFactorAuthentication;
 use Closure;
 
 class CheckIfAdmin
@@ -60,7 +61,28 @@ class CheckIfAdmin
             return $this->respondToUnauthorizedRequest($request);
         }
 
-        if (! $this->checkIfUserIsAdmin(backpack_user())) {
+        $user = backpack_user();
+        $twoFactor = app(TwoFactorAuthentication::class);
+        if ($twoFactor->isRequired($user) && ! $twoFactor->isVerifiedForSession($user, $request)) {
+            backpack_auth()->logout();
+            $request->session()->forget([
+                TwoFactorAuthentication::VERIFIED_USER_ID,
+                TwoFactorAuthentication::VERIFIED_FACTOR_KEY,
+            ]);
+            $request->session()->put([
+                TwoFactorAuthentication::PENDING_USER_ID => $user->getAuthIdentifier(),
+                TwoFactorAuthentication::PENDING_AT => now()->timestamp,
+                TwoFactorAuthentication::REMEMBER => false,
+            ]);
+
+            return redirect()->route(
+                $twoFactor->isEnabled($user)
+                    ? 'backpack.two-factor.challenge'
+                    : 'backpack.two-factor.setup'
+            );
+        }
+
+        if (! $this->checkIfUserIsAdmin($user)) {
             return $this->respondToUnauthorizedRequest($request);
         }
 

@@ -11,6 +11,7 @@ use App\Models\SacRole;
 use App\Models\StudentFeeCharge;
 use App\Models\User;
 use App\Notifications\CompleteRegistrationInvitation;
+use App\Services\TwoFactorAuthentication;
 use Illuminate\Support\Facades\Storage;
 use Backpack\CRUD\app\Http\Controllers\CrudController;
 use Backpack\CRUD\app\Library\CrudPanel\CrudPanelFacade as CRUD;
@@ -210,6 +211,29 @@ class PersonCrudController extends CrudController
 
         return response()->json([
             'message' => 'Invitation sent to '.$user->email.'.',
+        ]);
+    }
+
+    public function resetTwoFactor(int $id)
+    {
+        abort_unless($this->canManageAccounts(), 403);
+
+        $person = Person::with(['user', 'sacRole'])->findOrFail($id);
+        $user = $person->user;
+        $twoFactor = app(TwoFactorAuthentication::class);
+
+        abort_unless($user && $twoFactor->isRequired($user), 422, 'This account does not require two-factor authentication.');
+        abort_unless($twoFactor->isEnabled($user), 422, 'Two-factor authentication is not enabled for this account.');
+
+        $twoFactor->revokeTrustedDevices($user);
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_enabled_at' => null,
+            'two_factor_recovery_codes' => null,
+        ])->save();
+
+        return response()->json([
+            'message' => 'Two-factor authentication has been reset. They must set up a new authenticator at their next sign-in.',
         ]);
     }
 
@@ -884,6 +908,7 @@ class PersonCrudController extends CrudController
                 'view' => 'vendor.backpack.crud.fields.registration_invite',
                 'person' => $entry,
                 'invite_url' => route('person.registration.invite', $entry->getKey()),
+                'reset_two_factor_url' => route('person.two-factor.reset', $entry->getKey()),
                 'wrapper' => ['class' => 'form-group col-md-12'],
                 'tab' => 'Security',
             ]);
