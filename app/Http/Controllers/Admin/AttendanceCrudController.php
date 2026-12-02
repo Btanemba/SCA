@@ -28,7 +28,7 @@ class AttendanceCrudController extends CrudController
     {
         $this->crud->hasAccessOrFail('list');
 
-        $date = request()->query('date');
+        $date = $this->selectedDate();
         $summaryQuery = Attendance::query();
         if (is_string($date) && $date !== '') {
             $summaryQuery->whereDate('attendance_date', $date);
@@ -43,6 +43,7 @@ class AttendanceCrudController extends CrudController
         $this->data['crud'] = $this->crud;
         $this->data['title'] = $this->crud->getTitle() ?? mb_ucfirst($this->crud->entity_name_plural);
         $this->data['controller'] = get_class($this);
+        $this->data['selectedAttendanceDate'] = $date;
         $this->data['attendanceStats'] = [
             'total' => (int) ($summary->total_count ?? 0),
             'present' => (int) ($summary->present_count ?? 0),
@@ -71,7 +72,7 @@ class AttendanceCrudController extends CrudController
 
     protected function setupListOperation(): void
     {
-        $date = request()->query('date');
+        $date = $this->selectedDate();
         if (is_string($date) && $date !== '') {
             CRUD::addClause('whereDate', 'attendance_date', $date);
         } elseif ($month = $this->selectedMonth()) {
@@ -114,12 +115,23 @@ class AttendanceCrudController extends CrudController
 
         CRUD::setOperationSetting('exportButtons', true);
         CRUD::setOperationSetting('showExportButton', true);
+        CRUD::setPersistentTable(false);
 
         $this->crud->removeButton('preview');
         $this->crud->removeButton('show');
         $this->crud->removeButton('create');
         $this->crud->removeButton('update');
         $this->crud->removeButton('delete');
+    }
+
+    private function selectedDate(): ?string
+    {
+        $date = request()->query('date');
+        if (is_string($date) && $date !== '') {
+            return $date;
+        }
+
+        return $this->selectedMonth() ? null : now('Africa/Lagos')->toDateString();
     }
 
     private function selectedMonth(): ?array

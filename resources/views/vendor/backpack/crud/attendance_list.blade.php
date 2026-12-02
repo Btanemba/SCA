@@ -3,7 +3,7 @@
 @php
     $listUrl = url($crud->route);
     $persistentTableSlug = \Illuminate\Support\Str::slug($crud->getOperationSetting('datatablesUrl'));
-    $selectedDate = request()->query('date');
+    $selectedDate = $selectedAttendanceDate;
     $selectedDate = is_string($selectedDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDate)
         ? $selectedDate
         : null;
