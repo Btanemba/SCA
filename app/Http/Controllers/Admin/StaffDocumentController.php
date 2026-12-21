@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Person;
 use App\Models\StaffDocument;
 use App\Notifications\StaffDocumentPublished;
+use App\Services\StaffDocumentContent;
 use App\Services\StaffDocumentPdf;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use setasign\Fpdi\FpdiException;
 
 class StaffDocumentController extends Controller
 {
@@ -49,17 +53,7 @@ class StaffDocumentController extends Controller
     public function store(Request $request)
     {
         $this->authorizeFounder();
-        $data = $this->validatedData($request);
-        $person = $this->recipient($data['person_id']);
-
-        StaffDocument::create([
-            'person_id' => $person->id,
-            'created_by' => backpack_user()->id,
-            'title' => $data['title'],
-            'document_type' => $data['document_type'],
-            'body' => $data['body'],
-            'requires_staff_signature' => $request->boolean('requires_staff_signature'),
-        ]);
+        $this->saveDocument($request, new StaffDocument);
 
         return redirect()->route('staff-documents.index')->with('success', 'Document saved as a draft.');
     }
@@ -77,16 +71,7 @@ class StaffDocumentController extends Controller
     {
         $this->authorizeFounder();
         abort_if((bool) $document->published_at, 409, 'Published documents cannot be edited.');
-        $data = $this->validatedData($request);
-        $person = $this->recipient($data['person_id']);
-
-        $document->update([
-            'person_id' => $person->id,
-            'title' => $data['title'],
-            'document_type' => $data['document_type'],
-            'body' => $data['body'],
-            'requires_staff_signature' => $request->boolean('requires_staff_signature'),
-        ]);
+        $this->saveDocument($request, $document);
 
         return redirect()->route('staff-documents.index')->with('success', 'Draft updated.');
     }
@@ -98,17 +83,31 @@ class StaffDocumentController extends Controller
         return $this->pdfResponse($document, $pdf, true);
     }
 
+    public function sanitize(Request $request, StaffDocumentContent $content)
+    {
+        $this->authorizeFounder();
+        $data = $request->validate(['html' => ['required', 'string', 'max:500000']]);
+
+        return response()->json(['html' => $content->sanitize($data['html'])]);
+    }
+
     public function publish(StaffDocument $document, StaffDocumentPdf $pdf)
     {
         $this->authorizeFounder();
         abort_if((bool) $document->published_at, 409, 'This document has already been published.');
+        abort_if(
+            $document->document_type === 'proposal' && $document->person_id === null,
+            422,
+            'Proposals without a recipient can be downloaded without publishing.'
+        );
 
         $document->loadMissing('person.user');
         abort_unless($document->person?->user, 422, 'The recipient no longer has a linked account.');
-        $document->forceFill([
-            'academy_snapshot' => $pdf->snapshot(),
-            'published_at' => now(),
-        ])->save();
+        $document->academy_snapshot = $pdf->snapshot();
+        if ($document->pdf_path) {
+            $this->renderUploadedPdf($document, $pdf);
+        }
+        $document->forceFill(['published_at' => now()])->save();
         Notification::send($document->person->user, new StaffDocumentPublished($document));
 
         return redirect()->route('staff-documents.index')->with('success', 'Document published and the recipient was notified.');
@@ -139,15 +138,77 @@ class StaffDocumentController extends Controller
         return $this->pdfResponse($document, $pdf, false);
     }
 
-    private function validatedData(Request $request): array
+    private function saveDocument(Request $request, StaffDocument $document): void
     {
-        return $request->validate([
-            'person_id' => ['required', 'integer', 'exists:persons,id'],
+        $data = $this->validatedData($request, $document);
+        $person = isset($data['person_id']) ? $this->recipient($data['person_id']) : null;
+        $oldPath = $document->pdf_path;
+        $newPath = null;
+        if ($request->hasFile('pdf_upload')) {
+            try {
+                app(StaffDocumentPdf::class)->renderUploaded($document, $request->file('pdf_upload')->get());
+            } catch (FpdiException $exception) {
+                throw ValidationException::withMessages([
+                    'pdf_upload' => 'This PDF cannot be processed. Upload an unencrypted PDF without compressed cross-reference streams (for example, export it as PDF 1.4).',
+                ]);
+            }
+            $newPath = $request->file('pdf_upload')->store('staff-documents/uploads', 'local');
+            if (! $newPath) {
+                throw ValidationException::withMessages(['pdf_upload' => 'Unable to store the PDF. Please try again.']);
+            }
+        }
+
+        try {
+            $document->fill([
+                'person_id' => $person?->id,
+                'title' => $data['title'],
+                'document_type' => $data['document_type'],
+                'body' => $data['body'],
+                'body_format' => $data['body_format'],
+                'pdf_path' => $data['body_source'] === 'pdf' ? ($newPath ?? $oldPath) : null,
+                'requires_staff_signature' => $request->boolean('requires_staff_signature'),
+                'include_academy_signature' => $data['document_type'] !== 'proposal' || $request->boolean('include_academy_signature'),
+            ]);
+            if (! $document->exists) {
+                $document->created_by = backpack_user()->id;
+            }
+            $document->save();
+        } catch (\Throwable $exception) {
+            if ($newPath && ! Storage::disk('local')->delete($newPath)) {
+                Log::warning('Unable to remove an unsaved staff document PDF.', ['path' => $newPath]);
+            }
+            throw $exception;
+        }
+
+        if ($oldPath && $oldPath !== $document->pdf_path && ! Storage::disk('local')->delete($oldPath)) {
+            Log::warning('Unable to remove a replaced staff document PDF.', ['path' => $oldPath]);
+        }
+    }
+
+    private function validatedData(Request $request, StaffDocument $document): array
+    {
+        $data = $request->validate([
+            'person_id' => [Rule::requiredIf($request->input('document_type') !== 'proposal'), 'nullable', 'integer', 'exists:persons,id'],
             'title' => ['required', 'string', 'max:255'],
-            'document_type' => ['required', Rule::in(['contract', 'employment', 'query', 'other'])],
-            'body' => ['required', 'string', 'max:50000'],
+            'document_type' => ['required', Rule::in(['contract', 'employment', 'query', 'proposal', 'other'])],
+            'body_source' => ['sometimes', Rule::in(['text', 'pdf']), Rule::prohibitedIf($request->input('document_type') !== 'proposal' && $request->input('body_source') === 'pdf')],
+            'pdf_upload' => [Rule::requiredIf($request->input('body_source') === 'pdf' && ! $document->pdf_path), Rule::prohibitedIf($request->input('body_source') !== 'pdf'), 'nullable', 'file', 'mimes:pdf', 'max:10240'],
+            'body_format' => ['sometimes', Rule::in(['plain', 'html']), Rule::prohibitedIf($request->input('document_type') !== 'proposal' && $request->input('body_format') === 'html')],
+            'body' => [Rule::requiredIf($request->input('body_source') !== 'pdf'), 'nullable', 'string', 'max:50000'],
             'requires_staff_signature' => ['sometimes', 'boolean'],
+            'include_academy_signature' => ['sometimes', 'boolean'],
         ]);
+        $data['body_source'] = $data['body_source'] ?? 'text';
+        $data['body_format'] = $data['body_source'] === 'pdf' ? 'plain' : ($data['body_format'] ?? 'plain');
+        $data['body'] = $data['body_source'] === 'pdf' ? '' : $data['body'];
+        if ($data['body_format'] === 'html') {
+            $data['body'] = app(StaffDocumentContent::class)->sanitize($data['body']);
+            if (trim(html_entity_decode(strip_tags($data['body']), ENT_QUOTES | ENT_HTML5, 'UTF-8'), " \t\n\r\0\x0B\xC2\xA0") === '') {
+                throw ValidationException::withMessages(['body' => 'The document text is required.']);
+            }
+        }
+
+        return $data;
     }
 
     private function recipient(int $personId): Person
@@ -166,11 +227,26 @@ class StaffDocumentController extends Controller
     {
         $filename = str($document->title)->slug('-')->limit(100, '')->append('.pdf');
 
-        return response($pdf->render($document), 200, [
+        $contents = $document->pdf_path ? $this->renderUploadedPdf($document, $pdf) : $pdf->render($document);
+
+        return response($contents, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.$filename.'"',
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => 'sandbox',
         ]);
+    }
+
+    private function renderUploadedPdf(StaffDocument $document, StaffDocumentPdf $pdf): string
+    {
+        abort_unless(Storage::disk('local')->exists($document->pdf_path), 422, 'The uploaded PDF is missing.');
+        $original = Storage::disk('local')->get($document->pdf_path);
+        abort_unless(is_string($original), 500, 'The uploaded PDF could not be read.');
+        try {
+            return $pdf->renderUploaded($document, $original);
+        } catch (FpdiException $exception) {
+            abort(422, 'This PDF cannot be processed. Upload an unencrypted PDF without compressed cross-reference streams (for example, export it as PDF 1.4).');
+        }
     }
 }

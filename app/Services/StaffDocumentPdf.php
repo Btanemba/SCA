@@ -7,6 +7,9 @@ use App\Models\StaffDocument;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use setasign\Fpdi\Fpdi;
+use setasign\Fpdi\FpdiException;
+use setasign\Fpdi\PdfParser\StreamReader;
 
 class StaffDocumentPdf
 {
@@ -22,6 +25,50 @@ class StaffDocumentPdf
             'branding' => $branding,
             'documentDate' => $document->published_at ?? $document->created_at ?? now(),
         ])->setPaper('a4')->setOption('isRemoteEnabled', false)->output();
+    }
+
+    public function renderUploaded(StaffDocument $document, string $contents): string
+    {
+        $branding = $document->academy_snapshot ?? $this->currentBranding();
+        $branding['logo'] = $this->imageData($branding['logo_path'] ?? null);
+        $header = Pdf::loadView('staff-documents.pdf-letterhead', compact('branding'))
+            ->setPaper('a4')->setOption('isRemoteEnabled', false);
+        $headerBottom = null;
+        $header->getDomPDF()->setCallbacks([[
+            'event' => 'end_frame',
+            'f' => function ($frame) use (&$headerBottom) {
+                $node = $frame->get_node();
+                if ($node instanceof \DOMElement && $node->getAttribute('id') === 'school-letterhead') {
+                    $headerBottom = $frame->get_position('y') + $frame->get_margin_height();
+                }
+            },
+        ]]);
+        $header->render();
+        if (! $headerBottom) {
+            throw new \RuntimeException('Unable to determine the school letterhead size.');
+        }
+
+        $result = new Fpdi('P', 'pt');
+        $result->setSourceFile(StreamReader::createByString($header->output()));
+        $headerPage = $result->importPage(1);
+        $headerSize = $result->getTemplateSize($headerPage);
+        $pages = $result->setSourceFile(StreamReader::createByString($contents));
+        if ($pages < 1) {
+            throw new FpdiException('The uploaded PDF has no pages.');
+        }
+        for ($page = 1; $page <= $pages; $page++) {
+            $source = $result->importPage($page);
+            $size = $result->getTemplateSize($source);
+            $result->AddPage($size['orientation'], [$size['width'], $size['height']]);
+            $headerScale = min($size['width'] / $headerSize['width'], $size['height'] * 0.3 / $headerBottom);
+            $reserved = $headerBottom * $headerScale;
+            $result->useImportedPage($headerPage, 0, 0, $headerSize['width'] * $headerScale);
+            $contentScale = ($size['height'] - $reserved) / $size['height'];
+            $contentWidth = $size['width'] * $contentScale;
+            $result->useImportedPage($source, ($size['width'] - $contentWidth) / 2, $reserved, $contentWidth);
+        }
+
+        return $result->Output('S');
     }
 
     public function snapshot(): array

@@ -17,6 +17,7 @@ class StaffDocument extends Model
         return [
             'published_at' => 'datetime',
             'requires_staff_signature' => 'boolean',
+            'include_academy_signature' => 'boolean',
             'academy_snapshot' => 'array',
         ];
     }
@@ -32,6 +33,7 @@ class StaffDocument extends Model
             'contract' => 'Contract',
             'employment' => 'Employment letter',
             'query' => 'Query letter',
+            'proposal' => 'Proposal',
             default => 'Other',
         };
     }

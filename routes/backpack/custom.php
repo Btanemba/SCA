@@ -73,6 +73,7 @@ Route::group([
     Route::get('my-documents/{document}/download', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'download'])->name('staff-documents.download');
     Route::get('staff-documents', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'index'])->name('staff-documents.index');
     Route::get('staff-documents/create', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'create'])->name('staff-documents.create');
+    Route::post('staff-documents/sanitize', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'sanitize'])->name('staff-documents.sanitize');
     Route::post('staff-documents', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'store'])->name('staff-documents.store');
     Route::get('staff-documents/{document}/edit', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'edit'])->name('staff-documents.edit');
     Route::put('staff-documents/{document}', [\App\Http\Controllers\Admin\StaffDocumentController::class, 'update'])->name('staff-documents.update');
