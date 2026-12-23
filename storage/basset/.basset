@@ -1954,5 +1954,41 @@
         "asset_path": "https://www.gravatar.com/avatar/e234cb0f0695740ba4391ee4de9eef6176143f16081fc86d4bf187f8a58b80a6.jpg?s=80&d=blank&r=g",
         "asset_disk_path": "basset/www.gravatar.com/avatar/e234cb0f0695740ba4391ee4de9eef6176143f16081fc86d4bf187f8a58b80a6.jpg",
         "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/4057be414b88664048692e52d827a906646e6e5cfa853e64bcfe7892de84d75b.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/4057be414b88664048692e52d827a906646e6e5cfa853e64bcfe7892de84d75b.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/4057be414b88664048692e52d827a906646e6e5cfa853e64bcfe7892de84d75b.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/4057be414b88664048692e52d827a906646e6e5cfa853e64bcfe7892de84d75b.jpg",
+        "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/958929552a2dcdf9de31d21a84baa654c8bd571d7ab975aa786c340f43f6b9ea.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/958929552a2dcdf9de31d21a84baa654c8bd571d7ab975aa786c340f43f6b9ea.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/958929552a2dcdf9de31d21a84baa654c8bd571d7ab975aa786c340f43f6b9ea.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/958929552a2dcdf9de31d21a84baa654c8bd571d7ab975aa786c340f43f6b9ea.jpg",
+        "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/0e61e08be2e82f08ba2a9bdd53dbf61a8029f36ce012d887e083001333286041.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/0e61e08be2e82f08ba2a9bdd53dbf61a8029f36ce012d887e083001333286041.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/0e61e08be2e82f08ba2a9bdd53dbf61a8029f36ce012d887e083001333286041.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/0e61e08be2e82f08ba2a9bdd53dbf61a8029f36ce012d887e083001333286041.jpg",
+        "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/b83a3c8095e8dccd798ee6dabcaa29517d2371c5652548379c926cba757b1460.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/b83a3c8095e8dccd798ee6dabcaa29517d2371c5652548379c926cba757b1460.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/b83a3c8095e8dccd798ee6dabcaa29517d2371c5652548379c926cba757b1460.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/b83a3c8095e8dccd798ee6dabcaa29517d2371c5652548379c926cba757b1460.jpg",
+        "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/adced3453e392f491a26542e43b703a482b0b7a2fc52b1da57e86868e89749dc.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/adced3453e392f491a26542e43b703a482b0b7a2fc52b1da57e86868e89749dc.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/adced3453e392f491a26542e43b703a482b0b7a2fc52b1da57e86868e89749dc.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/adced3453e392f491a26542e43b703a482b0b7a2fc52b1da57e86868e89749dc.jpg",
+        "asset_attributes": []
+    },
+    "https://www.gravatar.com/avatar/5f4af13aa48828ed69e5f14a583b1dec0ee22fa52a29c4e389f48311acbc3d15.jpg?s=80&d=blank&r=g": {
+        "asset_name": "https://www.gravatar.com/avatar/5f4af13aa48828ed69e5f14a583b1dec0ee22fa52a29c4e389f48311acbc3d15.jpg?s=80&d=blank&r=g",
+        "asset_path": "https://www.gravatar.com/avatar/5f4af13aa48828ed69e5f14a583b1dec0ee22fa52a29c4e389f48311acbc3d15.jpg?s=80&d=blank&r=g",
+        "asset_disk_path": "basset/www.gravatar.com/avatar/5f4af13aa48828ed69e5f14a583b1dec0ee22fa52a29c4e389f48311acbc3d15.jpg",
+        "asset_attributes": []
     }
 }

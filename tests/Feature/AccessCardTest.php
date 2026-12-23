@@ -62,7 +62,8 @@ class AccessCardTest extends TestCase
             ->assertSee($activeCard->uid)
             ->assertSee($revokedCard->uid)
             ->assertSee('Jordan Parent')
-            ->assertSee('Taylor Student');
+            ->assertSee('Taylor Student')
+            ->assertSee('href="'.backpack_url('person/'.$student->id.'/edit').'" target="_blank" rel="noopener noreferrer"', false);
 
         $this->get(route('access-cards.index', ['status' => 'active', 'search' => 'Jordan']))
             ->assertOk()

@@ -48,13 +48,21 @@
                             ->filter()
                             ->unique('id')
                             ->sortBy('full_name');
+                        $editStudent = $students?->first();
                     @endphp
                     <tr>
                         <td class="text-nowrap">
-                            <span class="d-inline-flex align-items-center gap-2">
-                                <i class="la la-id-card text-primary" aria-hidden="true"></i>
-                                <strong class="font-monospace fs-4">{{ $card->uid }}</strong>
-                            </span>
+                            @if ($editStudent)
+                                <a class="d-inline-flex align-items-center gap-2 text-primary text-decoration-underline" href="{{ backpack_url('person/'.$editStudent->getKey().'/edit') }}" target="_blank" rel="noopener noreferrer" title="Edit pickup contact for {{ $editStudent->full_name }}">
+                                    <i class="la la-id-card" aria-hidden="true"></i>
+                                    <strong class="font-monospace fs-4">{{ $card->uid }}</strong>
+                                </a>
+                            @else
+                                <span class="d-inline-flex align-items-center gap-2">
+                                    <i class="la la-id-card text-primary" aria-hidden="true"></i>
+                                    <strong class="font-monospace fs-4">{{ $card->uid }}</strong>
+                                </span>
+                            @endif
                         </td>
                         <td>
                             @if ($card->revoked_at)
