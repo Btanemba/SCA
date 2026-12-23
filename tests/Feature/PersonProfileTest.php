@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Requests\PersonRequest;
+use App\Models\ChildPickupContact;
 use App\Models\Person;
 use App\Models\PickupContact;
 use App\Models\RfidCard;
@@ -107,6 +108,60 @@ class PersonProfileTest extends TestCase
         ])->assertOk();
         $this->assertCount(1, $response->json('data'));
         $response->assertSee('OnlyStudent')->assertDontSee('NotAStudent');
+    }
+
+    public function test_student_list_shows_all_guardians_and_pickup_card_assignment_status(): void
+    {
+        $admin = $this->employee(Person::ROLE_ADMIN);
+        $studentRole = SacRole::firstOrCreate(['code' => Person::ROLE_STUDENT], ['name' => 'Student', 'order' => 1]);
+        $student = Person::create([
+            'sac_role_id' => $studentRole->id,
+            'first_name' => 'Assigned',
+            'last_name' => 'Student',
+            'gender' => 'female',
+            'date_of_birth' => '2020-01-01',
+        ]);
+        $unassignedStudent = Person::create([
+            'sac_role_id' => $studentRole->id,
+            'first_name' => 'Unassigned',
+            'last_name' => 'Student',
+            'gender' => 'male',
+            'date_of_birth' => '2020-01-02',
+        ]);
+        $mother = $this->employee(Person::ROLE_PARENT)->person;
+        $mother->update(['first_name' => 'Mother', 'last_name' => 'Example']);
+        $father = $this->employee(Person::ROLE_PARENT)->person;
+        $father->update(['first_name' => 'Father', 'last_name' => 'Example']);
+        $student->guardians()->attach($mother->id, ['relationship' => 'Mother']);
+        $student->guardians()->attach($father->id, ['relationship' => 'Father']);
+
+        $contact = PickupContact::create([
+            'person_id' => $mother->id,
+            'first_name' => 'Mother',
+            'last_name' => 'Example',
+        ]);
+        ChildPickupContact::create([
+            'child_id' => $student->id,
+            'pickup_contact_id' => $contact->id,
+            'slot' => 1,
+        ]);
+        RfidCard::create(['pickup_contact_id' => $contact->id, 'uid' => 'STUDENT-CARD-1']);
+
+        $this->actingAs($admin, config('backpack.base.guard'));
+        $this->get(backpack_url('person?role='.Person::ROLE_STUDENT))
+            ->assertOk()
+            ->assertSee('Parents / Guardians')
+            ->assertSee('Pickup card');
+        $response = $this->postJson(backpack_url('person/search?role='.Person::ROLE_STUDENT), [
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+        ])->assertOk();
+
+        $response->assertSee('Mother Example')
+            ->assertSee('Father Example')
+            ->assertSee('Assigned')
+            ->assertSee('Not assigned');
     }
 
     public function test_student_pickup_form_offers_linked_parent_details(): void

@@ -117,6 +117,7 @@ Route::group([
     ])->group(function () {
         Route::middleware(\App\Http\Middleware\EnsureAdminOrFounder::class)->group(function () {
             Route::crud('academy-fee', 'AcademyFeeCrudController');
+            Route::get('access-cards', [\App\Http\Controllers\Admin\AccessCardController::class, 'index'])->name('access-cards.index');
         });
         Route::crud('sac-role', 'SacRoleCrudController');
         Route::get('person/students/search', 'PersonCrudController@searchStudents')->name('person.students.search');        Route::get('person/students/{student}/details', 'PersonCrudController@showStudentDetails')->name('person.students.details');

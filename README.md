@@ -7,6 +7,10 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Academy
+
+See the [Academy guide](ACADEMY_README.md) for Management, Staff Profiles and Academy Settings.
+
 ## Registration Form
 
 Parents can open the blank A4 registration PDF from **Admissions > Download Registration Form** or the **How to Apply** steps. Staff can use **Print Registration Form** on the Parent and Student People lists; the button is hidden on other role lists and the unfiltered People list. The PDF viewer provides print and save controls; no login is required for the blank form.
@@ -21,7 +25,7 @@ Focused checks: `php vendor/bin/phpunit tests/Feature/RegistrationFormTest.php t
 
 Install dependencies with `composer install` and run `php artisan migrate` before opening the payroll screens.
 
-- CEO or ADM maintains **Academy Settings**. Only CEO can set the approver name and upload/preview the private signature. Use PNG/JPEG images, preferably with a white or transparent background.
+- CEO maintains **Academy Settings**, including the approver name and private signature. Use PNG/JPEG images, preferably with a white or transparent background.
 - Complete academy details, logo, CEO name/signature, debit bank and academy account details before approval. Bank email is optional for physical delivery.
 - ACC creates one payroll per month/year and enters employee bank details, basic salary, allowances and named deductions in NGN. Tax amounts are entered manually; the academy is responsible for verifying applicable Nigerian requirements.
 - ACC submits; CEO approves or returns with a reason. Submitted amounts are locked. Returned payrolls can be corrected, then ACC enters a required **Response to Return** and uses **Respond & Resubmit**. The approver sees the response alongside the return reason, and all exchanges remain in audit history. Approved payrolls are immutable and cannot be deleted or reopened.

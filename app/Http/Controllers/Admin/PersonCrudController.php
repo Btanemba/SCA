@@ -502,6 +502,8 @@ class PersonCrudController extends CrudController
             $feeMonth = now()->format('Y-m');
             $billingMonth = $feeMonth.'-01';
             CRUD::addClause('with', [
+                'guardians',
+                'pickupContactLinks.contact.activeRfidCard',
                 'studentFeeCharges' => fn ($query) => $query
                     ->whereDate('billing_month', $billingMonth)
                     ->withSum('payments', 'amount_kobo'),
@@ -575,6 +577,42 @@ class PersonCrudController extends CrudController
         ]);
         CRUD::column('gender');
         CRUD::column('sacRole.name')->label('Role');
+        if ($roleCode === Person::ROLE_STUDENT) {
+            CRUD::addColumn([
+                'name' => 'parent_guardians',
+                'label' => 'Parents / Guardians',
+                'type' => 'closure',
+                'escaped' => false,
+                'orderable' => false,
+                'searchable' => false,
+                'function' => function (Person $entry): string {
+                    $guardians = $entry->guardians
+                        ->map(fn (Person $guardian) => e($guardian->full_name))
+                        ->filter();
+
+                    return $guardians->isEmpty()
+                        ? '<span class="text-muted">Not linked</span>'
+                        : $guardians->implode('<br>');
+                },
+            ]);
+            CRUD::addColumn([
+                'name' => 'pickup_card_status',
+                'label' => 'Pickup card',
+                'type' => 'closure',
+                'escaped' => false,
+                'orderable' => false,
+                'searchable' => false,
+                'function' => function (Person $entry): string {
+                    $assigned = $entry->pickupContactLinks->contains(
+                        fn ($link) => $link->contact?->activeRfidCard !== null
+                    );
+
+                    return $assigned
+                        ? '<span class="badge" style="background:#d1e7dd;color:#0f5132;">Assigned</span>'
+                        : '<span class="badge" style="background:#fff;color:#495057;border:1px solid #ced4da;">Not assigned</span>';
+                },
+            ]);
+        }
         CRUD::column('date_of_birth')->type('date')->label('Date of birth');
 
 
