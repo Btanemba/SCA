@@ -84,7 +84,7 @@
         <input id="rfid-input" class="scan-input" autocomplete="off" aria-label="Card number">
         <div id="kiosk-idle" class="idle">
             <div class="pulse" aria-hidden="true">&#128179;</div>
-            <h2>Tap your card</h2>
+            <h2>Tap your Access Card</h2>
             <p>Hold your card near the reader to drop off or pick up</p>
         </div>
         <div id="kiosk-result" class="result hidden" aria-live="assertive"></div>
@@ -143,16 +143,18 @@
         if (document.activeElement !== input) input.focus({ preventScroll: true });
     }
 
-    function showResult(html) {
+    function showResult(html, resetMs = RESULT_DISPLAY_MS) {
         result.innerHTML = html;
         idle.classList.add('hidden');
         result.classList.remove('hidden');
         clearTimeout(resetTimer);
-        resetTimer = setTimeout(() => {
-            result.classList.add('hidden');
-            result.innerHTML = '';
-            idle.classList.remove('hidden');
-        }, RESULT_DISPLAY_MS);
+        if (resetMs !== null) {
+            resetTimer = setTimeout(() => {
+                result.classList.add('hidden');
+                result.innerHTML = '';
+                idle.classList.remove('hidden');
+            }, resetMs);
+        }
     }
 
     let lastCardUid = '';
@@ -188,11 +190,20 @@
                         : ''}
                 </div>
             </div>
-        `);
+        `, data.preview ? null : RESULT_DISPLAY_MS);
 
         if (data.preview) {
             const confirmButton = document.getElementById('confirm-card-action');
-            confirmButton?.addEventListener('click', () => confirmScan());
+            if (confirmButton) {
+                const updateConfirmState = () => {
+                    confirmButton.disabled = !result.querySelector('.child-select input[type="checkbox"]:checked');
+                };
+                result.querySelectorAll('.child-select input[type="checkbox"]').forEach((checkbox) => {
+                    checkbox.addEventListener('change', updateConfirmState);
+                });
+                updateConfirmState();
+                confirmButton.addEventListener('click', () => confirmScan());
+            }
         }
     }
 
