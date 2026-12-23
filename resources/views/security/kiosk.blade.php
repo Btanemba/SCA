@@ -31,6 +31,8 @@
         .child .sid { color: #718096; }
         .child .status { border-radius: 999px; display: inline-block; font-size: 1.3rem; font-weight: 800; margin-top: 16px; padding: 10px 22px; }
         .action-dropped_off { border-top-color: #28a879; } .action-dropped_off .status { background: #e1f5e9; color: #1f7a4d; }
+        .action-ready_drop_off, .action-ready_pick_up { border-top-color: #2779a7; }
+        .action-ready_drop_off .status, .action-ready_pick_up .status { background: #e3f0fa; color: #1f5f8b; }
         .action-picked_up { border-top-color: #2779a7; } .action-picked_up .status { background: #e3f0fa; color: #1f5f8b; }
         .action-already_present, .action-completed { border-top-color: #d0a33d; } .action-already_present .status, .action-completed .status { background: #fbf3e0; color: #8a6514; }
         .action-not_authorized { border-top-color: #d64545; } .action-not_authorized .status { background: #fde8e8; color: #a52a2a; }
@@ -38,6 +40,13 @@
         .photo-contact { height: 200px; width: 200px; }
         .photo-child { height: 220px; width: 220px; }
         .child .relationship { color: #536b7b; margin-top: 8px; }
+        .child-select { align-items: center; background: #f7faf9; border: 1px solid #dce7ed; border-radius: 10px; display: flex; gap: 10px; justify-content: center; margin-top: 14px; padding: 10px; }
+        .child-select input { height: 20px; width: 20px; }
+        .child-select label { cursor: pointer; font-weight: 800; }
+        .child-select.disabled { color: #718096; opacity: .75; }
+        .confirm-row { display: flex; justify-content: center; margin-top: 20px; }
+        .confirm-button { background: #27735e; border: 0; border-radius: 10px; color: #fff; font-size: 1.1rem; font-weight: 800; padding: 12px 28px; }
+        .confirm-button:disabled { background: #9caea7; cursor: not-allowed; }
         .error { background: #fde8e8; border: 2px solid #e6a1a1; border-radius: 20px; color: #a52a2a; font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; padding: 48px; text-align: center; }
         .scan-input { left: -9999px; opacity: 0; position: absolute; }
         .hidden { display: none !important; }
@@ -146,6 +155,8 @@
         }, RESULT_DISPLAY_MS);
     }
 
+    let lastCardUid = '';
+
     function renderScan(data) {
         const children = data.children.length
             ? data.children.map((child) => `
@@ -155,6 +166,12 @@
                     <div class="sid">${escapeHtml(child.student_id)}</div>
                     <div class="relationship">Relationship: ${escapeHtml(child.relationship || 'Authorized contact')}</div>
                     <div class="status">${escapeHtml(child.label)}${child.time ? ` · ${escapeHtml(child.time)}` : ''}</div>
+                    ${data.preview
+                        ? `<div class="child-select ${child.selectable ? '' : 'disabled'}">
+                            <input type="checkbox" id="child-${escapeHtml(child.id)}" value="${escapeHtml(child.id)}" ${child.selectable ? 'checked' : 'disabled'}>
+                            <label for="child-${escapeHtml(child.id)}">${child.selectable ? 'Check in / pick up this child' : 'No action available'}</label>
+                           </div>`
+                        : ''}
                 </div>`).join('')
             : '<div class="error">No children are linked to this card.</div>';
 
@@ -164,9 +181,49 @@
                     ${photo(data.contact, 'photo-contact')}
                     <div><div class="label">Card holder</div><h2>${escapeHtml(data.contact.name)}</h2><div class="detail">Authorized pickup contact</div></div>
                 </div>
-                <div class="children">${children}</div>
+                <div>
+                    <div class="children">${children}</div>
+                    ${data.preview && data.children.some((child) => child.selectable)
+                        ? '<div class="confirm-row"><button type="button" id="confirm-card-action" class="confirm-button">Confirm selected children</button></div>'
+                        : ''}
+                </div>
             </div>
         `);
+
+        if (data.preview) {
+            const confirmButton = document.getElementById('confirm-card-action');
+            confirmButton?.addEventListener('click', () => confirmScan());
+        }
+    }
+
+    async function confirmScan() {
+        if (!lastCardUid || busy) return;
+        const selectedIds = [...result.querySelectorAll('.child-select input[type="checkbox"]:checked')]
+            .map((checkbox) => Number(checkbox.value));
+
+        if (!selectedIds.length) {
+            showResult('<div class="error">Select at least one child.</div>');
+            return;
+        }
+
+        busy = true;
+        try {
+            const response = await fetch(scanUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ uid: lastCardUid, child_ids: selectedIds }),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.message || Object.values(data.errors || {}).flat()[0] || 'Unable to confirm.');
+            renderScan(data);
+            beep(data.children.length > 0);
+        } catch (error) {
+            showResult(`<div class="error">${escapeHtml(error.message)}</div>`);
+            beep(false);
+        } finally {
+            busy = false;
+            focusInput();
+        }
     }
 
     async function submitScan() {
@@ -175,6 +232,7 @@
         input.value = '';
         if (uid.length < 4 || busy) return;
         busy = true;
+        lastCardUid = uid;
 
         try {
             const response = await fetch(scanUrl, {

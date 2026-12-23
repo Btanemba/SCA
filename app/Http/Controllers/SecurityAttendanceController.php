@@ -35,7 +35,11 @@ class SecurityAttendanceController extends Controller
     public function scan(Request $request): JsonResponse
     {
         $this->ensureSecurityUser();
-        $data = $request->validate(['uid' => ['required', 'string', 'max:64']]);
+        $data = $request->validate([
+            'uid' => ['required', 'string', 'max:64'],
+            'child_ids' => ['sometimes', 'array'],
+            'child_ids.*' => ['integer'],
+        ]);
         $uid = RfidCard::normalize($data['uid']);
 
         $card = $uid ? RfidCard::query()->active()->where('uid', $uid)->with('contact')->first() : null;
@@ -44,11 +48,13 @@ class SecurityAttendanceController extends Controller
         }
 
         $contact = $card->contact;
-        $userId = backpack_user()->getKey();
         $scanAt = now();
+        $isConfirmation = array_key_exists('child_ids', $data);
+        $selectedIds = $isConfirmation ? collect($data['child_ids'])->map(fn ($id) => (int) $id)->unique() : collect();
 
-        $children = DB::transaction(function () use ($contact, $userId, $scanAt) {
+        $children = DB::transaction(function () use ($contact, $scanAt, $isConfirmation, $selectedIds) {
             $today = $scanAt->copy()->setTimezone(self::ATTENDANCE_TIMEZONE)->toDateString();
+            $userId = backpack_user()->getKey();
 
             return ChildPickupContact::query()
                 ->where('pickup_contact_id', $contact->getKey())
@@ -57,7 +63,7 @@ class SecurityAttendanceController extends Controller
                 ->orderBy('child_id')
                 ->get()
                 ->unique('child_id')
-                ->map(function (ChildPickupContact $link) use ($contact, $userId, $today, $scanAt) {
+                ->map(function (ChildPickupContact $link) use ($contact, $userId, $today, $scanAt, $isConfirmation, $selectedIds) {
                     $child = $link->child;
                     $attendance = Attendance::query()
                         ->where('child_id', $child->getKey())
@@ -68,6 +74,14 @@ class SecurityAttendanceController extends Controller
                     if (! $attendance) {
                         if (! $link->can_drop_off) {
                             return $this->scanResult($child, 'not_authorized', 'Not authorized to drop off', null, $link->relationship);
+                        }
+
+                        if (! $isConfirmation) {
+                            return $this->scanResult($child, 'ready_drop_off', 'Ready for drop-off', null, $link->relationship, true);
+                        }
+
+                        if (! $selectedIds->contains($child->getKey())) {
+                            return $this->scanResult($child, 'not_selected', 'Not selected', null, $link->relationship);
                         }
 
                         $attendance = Attendance::create([
@@ -84,13 +98,20 @@ class SecurityAttendanceController extends Controller
                     }
 
                     if ($attendance->is_present) {
-                        // Stops a repeated tap at drop-off from immediately recording a pickup.
                         if ($attendance->dropped_off_at->gt($scanAt->copy()->subMinutes(self::PICKUP_COOLDOWN_MINUTES))) {
                             return $this->scanResult($child, 'already_present', 'Already checked in', $attendance->dropped_off_at, $link->relationship);
                         }
 
                         if (! $link->can_pick_up) {
                             return $this->scanResult($child, 'not_authorized', 'Not authorized to pick up', null, $link->relationship);
+                        }
+
+                        if (! $isConfirmation) {
+                            return $this->scanResult($child, 'ready_pick_up', 'Ready for pickup', null, $link->relationship, true);
+                        }
+
+                        if (! $selectedIds->contains($child->getKey())) {
+                            return $this->scanResult($child, 'not_selected', 'Not selected', null, $link->relationship);
                         }
 
                         $attendance->update([
@@ -110,6 +131,7 @@ class SecurityAttendanceController extends Controller
         });
 
         return response()->json([
+            'preview' => ! $isConfirmation,
             'contact' => [
                 'name' => $contact->full_name,
                 'image_url' => $contact->image_path ? Storage::disk('public')->url($contact->image_path) : null,
@@ -280,9 +302,10 @@ class SecurityAttendanceController extends Controller
             ->firstOrFail();
     }
 
-    protected function scanResult(Person $child, string $action, string $label, ?CarbonInterface $time = null, ?string $relationship = null): array
+    protected function scanResult(Person $child, string $action, string $label, ?CarbonInterface $time = null, ?string $relationship = null, bool $selectable = false): array
     {
         return [
+            'id' => $child->getKey(),
             'name' => $child->full_name,
             'student_id' => $child->student_id,
             'relationship' => $relationship,
@@ -290,6 +313,7 @@ class SecurityAttendanceController extends Controller
             'action' => $action,
             'label' => $label,
             'time' => $time?->copy()->setTimezone(self::ATTENDANCE_TIMEZONE)->format('g:i:s A'),
+            'selectable' => $selectable,
         ];
     }
 
