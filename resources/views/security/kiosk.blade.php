@@ -45,7 +45,9 @@
         .child-select label { cursor: pointer; font-weight: 800; }
         .child-select.disabled { color: #718096; opacity: .75; }
         .confirm-row { display: flex; justify-content: center; margin-top: 20px; }
-        .confirm-button { background: #27735e; border: 0; border-radius: 10px; color: #fff; font-size: 1.1rem; font-weight: 800; padding: 12px 28px; }
+        .confirm-button { background: #27735e; border: 0; border-radius: 10px; color: #fff; cursor: pointer; font-size: 1.1rem; font-weight: 800; padding: 12px 28px; }
+        .confirm-button:hover:not(:disabled) { background: #1f5f4c; }
+        .confirm-button:active:not(:disabled) { background: #194d3d; }
         .confirm-button:disabled { background: #9caea7; cursor: not-allowed; }
         .error { background: #fde8e8; border: 2px solid #e6a1a1; border-radius: 20px; color: #a52a2a; font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; padding: 48px; text-align: center; }
         .scan-input { left: -9999px; opacity: 0; position: absolute; }
