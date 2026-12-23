@@ -36,6 +36,7 @@
         .action-picked_up { border-top-color: #2779a7; } .action-picked_up .status { background: #e3f0fa; color: #1f5f8b; }
         .action-already_present, .action-completed { border-top-color: #d0a33d; } .action-already_present .status, .action-completed .status { background: #fbf3e0; color: #8a6514; }
         .action-not_authorized { border-top-color: #d64545; } .action-not_authorized .status { background: #fde8e8; color: #a52a2a; }
+        .action-not_dropped_off { border-top-color: #718096; } .action-not_dropped_off .status { background: #edf2f7; color: #536b7b; }
         .photo { align-items: center; background: #dcefe9; border-radius: 18px; color: #27735e; display: inline-flex; font-size: 3rem; font-weight: 800; justify-content: center; object-fit: cover; overflow: hidden; }
         .photo-contact { height: 200px; width: 200px; }
         .photo-child { height: 220px; width: 220px; }
@@ -192,7 +193,7 @@
                         : ''}
                 </div>
             </div>
-        `, data.preview ? null : RESULT_DISPLAY_MS);
+        `, data.preview && data.children.some((child) => child.selectable) ? null : RESULT_DISPLAY_MS);
 
         if (data.preview) {
             const confirmButton = document.getElementById('confirm-card-action');

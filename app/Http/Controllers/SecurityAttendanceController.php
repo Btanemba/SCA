@@ -56,14 +56,23 @@ class SecurityAttendanceController extends Controller
             $today = $scanAt->copy()->setTimezone(self::ATTENDANCE_TIMEZONE)->toDateString();
             $userId = backpack_user()->getKey();
 
-            return ChildPickupContact::query()
+            $links = ChildPickupContact::query()
                 ->where('pickup_contact_id', $contact->getKey())
                 ->whereHas('child.sacRole', fn ($query) => $query->where('code', Person::ROLE_STUDENT))
                 ->with('child')
                 ->orderBy('child_id')
                 ->get()
-                ->unique('child_id')
-                ->map(function (ChildPickupContact $link) use ($contact, $userId, $today, $scanAt, $isConfirmation, $selectedIds) {
+                ->unique('child_id');
+
+            $hasPresentChild = Attendance::query()
+                ->whereIn('child_id', $links->pluck('child_id'))
+                ->whereDate('attendance_date', $today)
+                ->whereNotNull('dropped_off_at')
+                ->whereNull('picked_up_at')
+                ->exists();
+
+            return $links
+                ->map(function (ChildPickupContact $link) use ($contact, $userId, $today, $scanAt, $isConfirmation, $selectedIds, $hasPresentChild) {
                     $child = $link->child;
                     $attendance = Attendance::query()
                         ->where('child_id', $child->getKey())
@@ -72,6 +81,10 @@ class SecurityAttendanceController extends Controller
                         ->first();
 
                     if (! $attendance) {
+                        if ($hasPresentChild) {
+                            return $this->scanResult($child, 'not_dropped_off', 'Not dropped off today', null, $link->relationship);
+                        }
+
                         if (! $link->can_drop_off) {
                             return $this->scanResult($child, 'not_authorized', 'Not authorized to drop off', null, $link->relationship);
                         }
